@@ -34,8 +34,8 @@ const TITLES: &[(&str, &str)] = &[
     ("federated", "Federated"),
     ("sent", "Sent"),
     ("direct_messages", "Direct Messages"),
-    ("favourites", "Favourites"),
-    ("bookmarks", "Bookmarks"),
+    ("favourites", "Likes"),
+    ("bookmarks", "Saved Posts"),
     ("notifications", "Notifications"),
     ("mentions", "Mentions"),
 ];
@@ -491,14 +491,14 @@ fn install_menus(frame: &Frame, supports_collections: bool) {
     view.append_separator();
     view.append(SCHEDULED, "&Scheduled Posts...", "View and manage scheduled posts", ItemKind::Normal);
     view.append_separator();
-    view.append(EXPLORE, "E&xplore/Discover...\tCtrl+T", "Browse trending posts, hashtags, and links", ItemKind::Normal);
-    view.append(LISTS, "&Lists...", "Manage and view lists", ItemKind::Normal);
+    view.append(EXPLORE, "E&xplore/Discover...\tCtrl+T", "Browse popular posts, hashtags, and links", ItemKind::Normal);
+    view.append(LISTS, "Custom Feeds...", "Manage and view custom feeds", ItemKind::Normal);
     view.append(COLLECTIONS, "&Collections...", "Manage and view account collections", ItemKind::Normal);
     view.enable_item(COLLECTIONS, supports_collections);
     view.append(HASHTAGS, "Followed &Hashtags...", "View and manage followed hashtags", ItemKind::Normal);
     view.append_separator();
-    view.append(FAVOURITES_TL, "Fav&ourites\tCtrl+Alt+K", "View your favourited posts", ItemKind::Normal);
-    view.append(BOOKMARKS_TL, "Boo&kmarks\tCtrl+Alt+B", "View your bookmarked posts", ItemKind::Normal);
+    view.append(FAVOURITES_TL, "Likes\tCtrl+Alt+K", "View your liked posts", ItemKind::Normal);
+    view.append(BOOKMARKS_TL, "Saved Posts\tCtrl+Alt+B", "View your saved posts", ItemKind::Normal);
     view.append_separator();
     view.append(FOLLOWERS, "My &Followers\tCtrl+[", "View your followers", ItemKind::Normal);
     view.append(FOLLOWING, "My F&ollowing\tCtrl+]", "View who you follow", ItemKind::Normal);
@@ -514,8 +514,8 @@ fn install_menus(frame: &Frame, supports_collections: bool) {
     actions.append(REPLY, "&Reply\tCtrl+R", "", ItemKind::Normal);
     actions.append(QUOTE, "&Quote\tCtrl+Q", "", ItemKind::Normal);
     actions.append(BOOST, "&Boost\tCtrl+Shift+R", "", ItemKind::Normal);
-    actions.append(FAVOURITE, "&Favourite\tCtrl+F", "", ItemKind::Normal);
-    actions.append(BOOKMARK, "Boo&kmark\tAlt+B", "", ItemKind::Normal);
+    actions.append(FAVOURITE, "&Like\tCtrl+F", "", ItemKind::Normal);
+    actions.append(BOOKMARK, "Save Post\tAlt+B", "", ItemKind::Normal);
     actions.append_separator();
     actions.append(COPY, "&Copy Post Text\tCtrl+C", "", ItemKind::Normal);
     actions.append(OPEN_URL, "&Open Post on Web\tAlt+W", "", ItemKind::Normal);
@@ -534,7 +534,7 @@ fn install_menus(frame: &Frame, supports_collections: bool) {
     actions.append_separator();
     actions.append(MEDIA, "View M&edia Attachments", "", ItemKind::Normal);
     actions.append(BOOSTERS, "View &Who Boosted", "", ItemKind::Normal);
-    actions.append(FAVOURITERS, "View Who Fav&ourited", "", ItemKind::Normal);
+    actions.append(FAVOURITERS, "View Who Liked", "", ItemKind::Normal);
     actions.append(HISTORY, "View Edit &History", "", ItemKind::Normal);
     actions.append_separator();
     actions.append(PROFILE, "View &User Profile\tCtrl+Shift+U", "", ItemKind::Normal);
@@ -666,7 +666,7 @@ fn run(app: &Rc<RefCell<App>>, id: i32) {
         REPORT => dialogs::report(app),
         MEDIA => dialogs::media(app),
         BOOSTERS => dialogs::who(app, "reblogged_by", "Boosted by", "No one has boosted this post yet.", "Boosters"),
-        FAVOURITERS => dialogs::who(app, "favourited_by", "Favourited by", "No one has favourited this post yet.", "Favouriters"),
+        FAVOURITERS => dialogs::who(app, "favourited_by", "Liked by", "No one has liked this post yet.", "Likers"),
         HISTORY => dialogs::history(app),
         PROFILE => dialogs::profile_from_selection(app),
         USER_COLLECTIONS => dialogs::user_collections(app),
@@ -1507,7 +1507,7 @@ fn quote(app: &Rc<RefCell<App>>) {
     let source = source_status(&status);
     if source.get("visibility").and_then(Value::as_str) == Some("direct") {
         sounds::play("errorsnd");
-        alert(&app.borrow().frame, "Private mentions cannot be quoted.", "Quote Not Allowed");
+        alert(&app.borrow().frame, "Messages cannot be quoted.", "Quote Not Allowed");
         return;
     }
     if let Some(current) = source.get("quote_approval").and_then(|value| value.get("current_user")).and_then(Value::as_str)
@@ -1670,7 +1670,7 @@ pub(crate) fn favourite(app: &Rc<RefCell<App>>) -> bool {
         api.status_action(&id, "favourite")
     };
     if let Err(error) = result {
-        error_box(&frame, &format!("Error: {error}"), "Favourite Error");
+        error_box(&frame, &format!("Error: {error}"), "Like Error");
         return false;
     }
     if undo {
@@ -1707,7 +1707,7 @@ pub(crate) fn bookmark(app: &Rc<RefCell<App>>) -> bool {
     };
     match result {
         Ok(_) => {
-            alert(&frame, if undo { "Post unbookmarked." } else { "Post bookmarked." }, "Bookmark");
+            alert(&frame, if undo { "Post unsaved." } else { "Post saved." }, "Save Post");
             if let Some(reblog) = status.get_mut("reblog").filter(|value| value.is_object()) {
                 reblog["bookmarked"] = json!(!undo);
             } else {
@@ -1717,7 +1717,7 @@ pub(crate) fn bookmark(app: &Rc<RefCell<App>>) -> bool {
             true
         }
         Err(error) => {
-            error_box(&frame, &format!("Error: {error}"), "Bookmark Error");
+            error_box(&frame, &format!("Error: {error}"), "Save Post Error");
             false
         }
     }
@@ -2295,9 +2295,9 @@ fn show_context_menu(app: &Rc<RefCell<App>>) {
     menu.append(QUOTE, "&Quote\tCtrl+Q", "", ItemKind::Normal);
     let boost_label = if status.get("reblogged").and_then(Value::as_bool).unwrap_or(false) { "Un&boost\tCtrl+Shift+R" } else { "&Boost\tCtrl+Shift+R" };
     menu.append(BOOST, boost_label, "", ItemKind::Normal);
-    let fav_label = if status.get("favourited").and_then(Value::as_bool).unwrap_or(false) { "Un&favourite\tCtrl+F" } else { "&Favourite\tCtrl+F" };
+    let fav_label = if status.get("favourited").and_then(Value::as_bool).unwrap_or(false) { "Unlike\tCtrl+F" } else { "&Like\tCtrl+F" };
     menu.append(FAVOURITE, fav_label, "", ItemKind::Normal);
-    let bookmark_label = if source.get("bookmarked").and_then(Value::as_bool).unwrap_or(false) { "Un&bookmark\tAlt+B" } else { "Boo&kmark\tAlt+B" };
+    let bookmark_label = if source.get("bookmarked").and_then(Value::as_bool).unwrap_or(false) { "Unsave Post\tAlt+B" } else { "Save Post\tAlt+B" };
     menu.append(BOOKMARK, bookmark_label, "", ItemKind::Normal);
     menu.append_separator();
     menu.append(COPY, "&Copy Post Text\tCtrl+C", "", ItemKind::Normal);
@@ -2329,7 +2329,7 @@ fn show_context_menu(app: &Rc<RefCell<App>>) {
     menu.append_separator();
     menu.append(MEDIA, "View M&edia Attachments", "", ItemKind::Normal);
     menu.append(BOOSTERS, "View &Who Boosted", "", ItemKind::Normal);
-    menu.append(FAVOURITERS, "View Who Fav&ourited", "", ItemKind::Normal);
+    menu.append(FAVOURITERS, "View Who Liked", "", ItemKind::Normal);
     menu.append(HISTORY, "View Edit &History", "", ItemKind::Normal);
     menu.append_separator();
     menu.append(MUTE_CONVO, "Mute Con&versation", "", ItemKind::Normal);

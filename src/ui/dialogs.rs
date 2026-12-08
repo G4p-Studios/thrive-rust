@@ -65,7 +65,7 @@ pub fn notification_policy(app: &Rc<RefCell<App>>) {
         ("for_not_following", "People you do not follow"),
         ("for_not_followers", "People who do not follow you"),
         ("for_new_accounts", "New accounts"),
-        ("for_private_mentions", "Private mentions"),
+        ("for_private_mentions", "Messages"),
         ("for_limited_accounts", "Limited accounts"),
         ("for_bots", "Bot accounts"),
     ];
@@ -341,9 +341,9 @@ pub fn explore(app: &Rc<RefCell<App>>) {
     links_sizer.add(&links, 1, SizerFlag::Expand | SizerFlag::All, 5);
     links_sizer.add(&open_link, 0, SizerFlag::All, 5);
     links_page.set_sizer(links_sizer, true);
-    notebook.add_page(&posts_page, "Trending Posts", true, None);
-    notebook.add_page(&tags_page, "Trending Hashtags", false, None);
-    notebook.add_page(&links_page, "Trending Links", false, None);
+    notebook.add_page(&posts_page, "Posts", true, None);
+    notebook.add_page(&tags_page, "Hashtags", false, None);
+    notebook.add_page(&links_page, "Links", false, None);
     let api = app.borrow().api.clone();
     let trending_posts = api.call("GET", "/api/v1/trends/statuses", vec![("limit".to_string(), "20".to_string())]).map(crate::api::as_array).unwrap_or_default();
     for post in &trending_posts {
@@ -402,7 +402,7 @@ pub fn explore(app: &Rc<RefCell<App>>) {
 
 pub fn lists(app: &Rc<RefCell<App>>) {
     let frame = app.borrow().frame;
-    let (dialog, panel, sizer) = styled_dialog(&frame, "Lists", 500, 450);
+    let (dialog, panel, sizer) = styled_dialog(&frame, "Custom Feeds", 500, 450);
     let list = ListBox::builder(&panel).build();
     let user_lists = app.borrow().api.call("GET", "/api/v1/lists", Vec::new()).map(crate::api::as_array).unwrap_or_default();
     for item in &user_lists {
@@ -410,8 +410,8 @@ pub fn lists(app: &Rc<RefCell<App>>) {
     }
     theme::paint(&list);
     let open = Button::builder(&panel).with_label("&Open Timeline").build();
-    let create = Button::builder(&panel).with_label("&Create List").build();
-    let delete = Button::builder(&panel).with_label("&Delete List").build();
+    let create = Button::builder(&panel).with_label("&Create Custom Feed").build();
+    let delete = Button::builder(&panel).with_label("&Delete Custom Feed").build();
     let manage = Button::builder(&panel).with_label("&Manage Members").build();
     let close = Button::builder(&panel).with_label("C&lose").with_id(ID_CANCEL).build();
     for button in [&open, &create, &delete, &manage, &close] {
@@ -436,7 +436,7 @@ pub fn lists(app: &Rc<RefCell<App>>) {
         let Some(item) = lists.get(index as usize) else { return };
         let key = format!("list:{}", id_of(item));
         let title = item.get("title").and_then(Value::as_str).unwrap_or("List");
-        app::ensure_timeline(&app_open, &key, &format!("List: {title}"));
+        app::ensure_timeline(&app_open, &key, &format!("Custom Feed: {title}"));
         app::begin_load(&app_open, &key);
         dialog_open.end_modal(ID_CANCEL);
     });
@@ -446,7 +446,7 @@ pub fn lists(app: &Rc<RefCell<App>>) {
     let dialog_create = dialog;
     let stored = lists_open.clone();
     create.on_click(move |_| {
-        let Some(name) = prompt(&dialog_create, "List name:", "Create List") else { return };
+        let Some(name) = prompt(&dialog_create, "Custom feed name:", "Create Custom Feed") else { return };
         match api.call("POST", "/api/v1/lists", vec![("title".to_string(), name.trim().to_string())]) {
             Ok(created) => {
                 list.append(created.get("title").and_then(Value::as_str).unwrap_or("Untitled"));
@@ -462,7 +462,7 @@ pub fn lists(app: &Rc<RefCell<App>>) {
     delete.on_click(move |_| {
         let Some(index) = list.get_selection() else { return };
         let title = stored.lock().ok().and_then(|lists| lists.get(index as usize).and_then(|item| item.get("title").and_then(Value::as_str).map(|value| value.to_string()))).unwrap_or_default();
-        if !confirm(&dialog, &format!("Delete list '{title}'?"), "Confirm") {
+        if !confirm(&dialog, &format!("Delete custom feed '{title}'?"), "Confirm") {
             return;
         }
         let id = stored.lock().ok().and_then(|lists| lists.get(index as usize).map(id_of)).unwrap_or_default();
@@ -1641,7 +1641,7 @@ fn post_details_for(app: &Rc<RefCell<App>>, parent: &impl WxWidget, status: Valu
     content.set_page(&post_document(&source), "");
     let created = source.get("created_at").and_then(Value::as_str).unwrap_or("");
     let mut details = format!(
-        "Posted: {}\nFrom: {}\nBoosted {} times\nFavorited {} times.\n{} replies\nPrivacy: {}\nLanguage: {}",
+        "Posted: {}\nFrom: {}\nBoosted {} times\nLiked {} times.\n{} replies\nPrivacy: {}\nLanguage: {}",
         clock_time(created),
         crate::rows::app_name(&source),
         source.get("reblogs_count").and_then(Value::as_i64).unwrap_or(0),
@@ -1674,8 +1674,8 @@ fn post_details_for(app: &Rc<RefCell<App>>, parent: &impl WxWidget, status: Valu
     let links = links_in_status(&source);
     let reply = Button::builder(&panel).with_label("&Reply").build();
     let boost = Button::builder(&panel).with_label(if source.get("reblogged").and_then(Value::as_bool).unwrap_or(false) { "Un&boost" } else { "&Boost" }).build();
-    let favourite = Button::builder(&panel).with_label(if source.get("favourited").and_then(Value::as_bool).unwrap_or(false) { "Un&favourite" } else { "&Favourite" }).build();
-    let bookmark = Button::builder(&panel).with_label(if source.get("bookmarked").and_then(Value::as_bool).unwrap_or(false) { "Unboo&kmark" } else { "Boo&kmark" }).build();
+    let favourite = Button::builder(&panel).with_label(if source.get("favourited").and_then(Value::as_bool).unwrap_or(false) { "Unlike" } else { "&Like" }).build();
+    let bookmark = Button::builder(&panel).with_label(if source.get("bookmarked").and_then(Value::as_bool).unwrap_or(false) { "Unsave Post" } else { "Save Post" }).build();
     let copy = Button::builder(&panel).with_label("&Copy Text").build();
     let open = Button::builder(&panel).with_label("Open UR&L").build();
     let thread_button = Button::builder(&panel).with_label("View &Thread").build();
@@ -1723,14 +1723,14 @@ fn post_details_for(app: &Rc<RefCell<App>>, parent: &impl WxWidget, status: Valu
     favourite.on_click(move |_| {
         if app::favourite(&app_favourite) {
             let favourited = favourite.get_label().contains("Un");
-            favourite.set_label(if favourited { "&Favourite" } else { "Un&favourite" });
+            favourite.set_label(if favourited { "&Like" } else { "Unlike" });
         }
     });
     let app_bookmark = app.clone();
     bookmark.on_click(move |_| {
         if app::bookmark(&app_bookmark) {
             let saved = bookmark.get_label().contains("Un");
-            bookmark.set_label(if saved { "Boo&kmark" } else { "Unboo&kmark" });
+            bookmark.set_label(if saved { "Save Post" } else { "Unsave Post" });
         }
     });
     let plain = status_plain_text(&source);

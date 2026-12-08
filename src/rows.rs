@@ -119,8 +119,8 @@ pub fn notification_text(notification: &Value) -> String {
         .map(html_to_plain_text)
         .unwrap_or_default();
     match kind {
-        "favourite" if status.is_some() => format!("{user} favourited your post: {content}"),
-        "favourite" => format!("{user} favourited a post that is no longer available."),
+        "favourite" if status.is_some() => format!("{user} liked your post: {content}"),
+        "favourite" => format!("{user} liked a post that is no longer available."),
         "reblog" if status.is_some() => format!("{user} boosted your post: {content}"),
         "reblog" => format!("{user} boosted a post that is no longer available."),
         "mention" if status.is_some() => format!("{user} mentioned you: {content}"),
